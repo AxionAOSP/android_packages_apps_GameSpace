@@ -87,41 +87,41 @@
     <string name="in_game_calls_received_number">Appel reçu de %1$s</string>
     <string name="in_game_calls_rejected_number">Appel rejeté de %1$s</string>
     <!-- Danmaku Notification Mode -->
-    <string name="danmaku_notification_mode_title">Danmaku Notification mode</string>
-    <string name="danmaku_notification_mode_summary">Show notification as danmaku aka bullet comments while game is active</string>
+    <string name="danmaku_notification_mode_title">Mode de notification Danmaku</string>
+    <string name="danmaku_notification_mode_summary">Afficher la notification comme danmaku (cad commentaires flottants) lorsque le jeu est actif</string>
     <!-- Custom seekbar -->
-    <string name="custom_seekbar_value">Value: <xliff:g id="v">%s</xliff:g></string>
-    <string name="custom_seekbar_default_value">by default</string>
-    <string name="custom_seekbar_default_value_to_set">Default value: <xliff:g id="v">%s</xliff:g>\nLong tap to set</string>
-    <string name="custom_seekbar_default_value_is_set">Default value is set</string>
-    <string name="gamespace_menu_opacity_title">Overlay menu opacity level</string>
+    <string name="custom_seekbar_value">Valeur : <xliff:g id="v">%s</xliff:g></string>
+    <string name="custom_seekbar_default_value">par défaut</string>
+    <string name="custom_seekbar_default_value_to_set">Valeur par défaut : <xliff:g id="v">%s</xliff:g>\nAppui long pour définir</string>
+    <string name="custom_seekbar_default_value_is_set">Valeur par défaut définie</string>
+    <string name="gamespace_menu_opacity_title">Niveau d\'opacité du menu de superposition</string>
     <!-- Bypass charging -->
-    <string name="bypass_charge_enabled_summary">Bypass charging</string>
-    <string name="bypass_charge_enabled_title">Enable bypass charging while playing games</string>
-    <string name="gamespace_running">Game Space is running</string>
-    <string name="app_locked_message">This app is locked. Please unlock it first.</string>
-    <string name="call_overlay_enabled_title">Call overlay</string>
-    <string name="call_overlay_enabled_summary">Show minimal call overlay to answer/reject calls</string>
+    <string name="bypass_charge_enabled_summary">Charge de contournement</string>
+    <string name="bypass_charge_enabled_title">Activer la charge de contournement pendant le jeu</string>
+    <string name="gamespace_running">Game Space est en cours de fonctionnement</string>
+    <string name="app_locked_message">Cette application est verrouillée. Veuillez d\'abord la déverrouiller.</string>
+    <string name="call_overlay_enabled_title">Superposition d\'appel</string>
+    <string name="call_overlay_enabled_summary">Afficher une superposition d\'appel minimale pour décrocher/raccrocher les appels</string>
     <!-- UI Strings -->
     <string name="select_apps_to_launch">Sélectionner des applications à lancer rapidement</string>
-    <string name="add_game">Add game</string>
-    <string name="expanded">Expanded</string>
-    <string name="collapsed">Collapsed</string>
-    <string name="toggle_menu">Toggle menu</string>
-    <string name="close_menu">Close menu</string>
+    <string name="add_game">Ajouter jeu</string>
+    <string name="expanded">Développé</string>
+    <string name="collapsed">Réduit</string>
+    <string name="toggle_menu">Afficher/Masquer le menu</string>
+    <string name="close_menu">Fermer le menu</string>
     <string name="notifications">Notifications</string>
-    <string name="display_gestures">Display &amp; Gestures</string>
+    <string name="display_gestures">Affichage &amp; gestes</string>
     <string name="crosshair_settings_title">Custom Crosshair</string>
     <string name="crosshair_settings_summary">Show centered custom aiming reticle overlays on screen</string>
-    <string name="no_games_added">No games added yet</string>
+    <string name="no_games_added">Pas encore de jeux ajoutés</string>
     <string name="ok">OK</string>
     <string name="cancel">Annuler</string>
     <string name="remove">Retirer</string>
     <string name="back">Retour</string>
-    <string name="game_mode">Game Mode</string>
-    <string name="graphics">Graphics</string>
+    <string name="game_mode">Mode Jeu</string>
+    <string name="graphics">Graphismes</string>
     <string name="remove_from_library">Retirer de la librairie</string>
-    <string name="registered_game">Registered Game</string>
+    <string name="registered_game">Jeu enregistré</string>
     <string name="game_space">Game Space</string>
     <!-- Ringer Mode Options -->
     <string name="ringer_mode_silent">Silencieux</string>
@@ -134,18 +134,18 @@
     <string name="game_mode_battery">Batterie</string>
     <!-- Game Panel -->
     <string name="save">Sauvegarder</string>
-    <string name="panel_options">Panel Options</string>
+    <string name="panel_options">Options du panneau</string>
     <string name="brightness_slider">Curseur de luminosité</string>
-    <string name="fps_graph">FPS Graph</string>
-    <string name="selected_tiles">Selected Tiles</string>
-    <string name="available_tiles">Available Tiles</string>
+    <string name="fps_graph">Graphique IPS</string>
+    <string name="selected_tiles">Tuiles sélectionnées</string>
+    <string name="available_tiles">Tuiles disponibles</string>
     <string name="drag_tiles_here">Drag tiles here</string>
     <string name="all_tiles_added">All tiles added</string>
-    <string name="fps_stats">min %1$d | avg %2$d | max %3$d</string>
+    <string name="fps_stats">min %1$d | moy %2$d | max %3$d</string>
     <string name="add">Ajouter</string>
     <string name="view_details">View Details</string>
     <string name="launch_game">Launch Game</string>
-    <string name="remove_game">Remove Game</string>
+    <string name="remove_game">Effacer Jeu</string>
     <string name="empty_library">No games in your library</string>
     <string name="add_first_game">Add Your First Game</string>
     <string name="per_app_settings">Game Settings</string>
@@ -158,17 +158,17 @@
     <string name="tile_stay_awake">Rester allumé</string>
     <string name="tile_crosshair">Crosshair</string>
     <string name="tile_wifi">Wi-Fi</string>
-    <string name="tile_dnd">DND</string>
+    <string name="tile_dnd">NPD</string>
     <string name="tile_fps_info">Informations IPS</string>
-    <string name="tile_auto_rotate">Auto Rotate</string>
-    <string name="tile_boost_memory">Boost Memory</string>
+    <string name="tile_auto_rotate">Rotation automatique</string>
+    <string name="tile_boost_memory">Boost mémoire</string>
     <string name="tile_settings">Paramètres</string>
-    <string name="tile_airplane_mode">Airplane Mode</string>
+    <string name="tile_airplane_mode">Mode Avion</string>
     <string name="tile_bluetooth">Bluetooth</string>
-    <string name="tile_mobile_data">Mobile Data</string>
+    <string name="tile_mobile_data">Données mobiles</string>
     <string name="tile_touch_boost">Boost tactile</string>
     <string name="tile_flashlight">Lampe torche</string>
-    <string name="tile_dark_mode">Dark Mode</string>
+    <string name="tile_dark_mode">Mode Sombre</string>
     <string name="tile_location">Location</string>
     <string name="tile_battery_saver">Battery Saver</string>
     <string name="tile_hotspot">Hotspot</string>
@@ -187,7 +187,7 @@
     <string name="tile_work_profile">Work Profile</string>
     <string name="tile_usb_tether">USB Tethering</string>
     <string name="tile_dream">Screen Saver</string>
-    <string name="tile_reading_mode">Reading Mode</string>
+    <string name="tile_reading_mode">Mode Lecture</string>
     <string name="tile_power_share">Power Share</string>
     <string name="tile_caffeine">Caffeine</string>
     <string name="tile_vpn">VPN</string>
@@ -207,11 +207,11 @@
     <string name="mapper_delete_point">Delete tap point</string>
     <string name="mapper_map_controls">Map controls</string>
     <!-- Content Descriptions (Accessibility) -->
-    <string name="cd_reject">Reject</string>
-    <string name="cd_accept">Accept</string>
-    <string name="cd_caller_photo">Caller photo</string>
+    <string name="cd_reject">Refuser</string>
+    <string name="cd_accept">Accepter</string>
+    <string name="cd_caller_photo">Photo de l\'appelant</string>
     <string name="cd_dismiss">Ignorer</string>
-    <string name="cd_edit_tiles">Edit Tiles</string>
+    <string name="cd_edit_tiles">Modifier les tuiles</string>
     <string name="cd_collapse">Réduire</string>
     <string name="cd_expand">Développer</string>
     <!-- Music Player -->
