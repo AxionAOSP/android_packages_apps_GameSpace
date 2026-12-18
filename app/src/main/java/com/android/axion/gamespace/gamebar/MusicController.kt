@@ -43,29 +43,81 @@ class MusicController(private val context: Context) {
     val hasActiveMedia = mutableStateOf(false)
     val albumArt = mutableStateOf<Bitmap?>(null)
     val activeApp = mutableStateOf<String?>(null)
+    val activePackage = mutableStateOf<String?>(null)
     val activeAppIcon = mutableStateOf<Drawable?>(null)
+    val durationMs = mutableStateOf(0L)
+    val positionMs = mutableStateOf(0L)
+    val playbackSpeed = mutableStateOf(1f)
+    val lastPositionUpdateElapsedMs = mutableStateOf(0L)
+    val canSeek = mutableStateOf(false)
 
     private var activeController: MediaController? = null
 
+    private fun applyMetadata(metadata: MediaMetadata?) {
+        if (metadata == null) return
+        trackTitle.value = metadata.getString(MediaMetadata.METADATA_KEY_TITLE)
+            ?: metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+            ?: "No Title"
+        artistName.value = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST)
+            ?: metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+            ?: metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
+            ?: "Unknown Artist"
+        albumArt.value = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        durationMs.value = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION).coerceAtLeast(0L)
+        hasActiveMedia.value = true
+        updateCanSeek(activeController?.playbackState)
+    }
+
+    private fun applyPlaybackState(state: PlaybackState?) {
+        if (state == null) return
+        isPlaying.value = state.state == PlaybackState.STATE_PLAYING
+        val dur = durationMs.value
+        val rawPos = state.position.coerceAtLeast(0L)
+        positionMs.value = if (dur > 0L) rawPos.coerceAtMost(dur) else rawPos
+        playbackSpeed.value = state.playbackSpeed.takeIf { it > 0f } ?: 1f
+        lastPositionUpdateElapsedMs.value = state.lastPositionUpdateTime
+        updateCanSeek(state)
+    }
+
+    private fun updateCanSeek(state: PlaybackState?) {
+        val dur = durationMs.value
+        canSeek.value = dur > 0L && (
+            state == null ||
+                (state.actions and PlaybackState.ACTION_SEEK_TO) != 0L ||
+                positionMs.value > 0L
+            )
+    }
+
+    fun currentPositionMs(nowElapsedMs: Long = SystemClock.elapsedRealtime()): Long {
+        val base = positionMs.value
+        val dur = durationMs.value
+        val raw = if (isPlaying.value && lastPositionUpdateElapsedMs.value > 0L) {
+            val delta = (nowElapsedMs - lastPositionUpdateElapsedMs.value).coerceAtLeast(0L)
+            base + (delta * playbackSpeed.value).toLong()
+        } else {
+            base
+        }
+        return if (dur > 0L) raw.coerceIn(0L, dur) else raw.coerceAtLeast(0L)
+    }
+
+    fun seekTo(targetMs: Long) {
+        val controller = activeController ?: return
+        val dur = durationMs.value
+        val clamped = if (dur > 0L) targetMs.coerceIn(0L, dur) else targetMs.coerceAtLeast(0L)
+        controller.transportControls.seekTo(clamped)
+        positionMs.value = clamped
+        lastPositionUpdateElapsedMs.value = SystemClock.elapsedRealtime()
+    }
+
     private val sessionCallback = object : MediaController.Callback() {
         override fun onMetadataChanged(metadata: MediaMetadata?) {
-            handler.post {
-                if (metadata != null) {
-                    trackTitle.value = metadata.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "No Title"
-                    artistName.value = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "Unknown Artist"
-                    albumArt.value = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-                        ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
-                    hasActiveMedia.value = true
-                }
-            }
+            handler.post { applyMetadata(metadata) }
         }
 
         override fun onPlaybackStateChanged(state: PlaybackState?) {
-            handler.post {
-                if (state != null) {
-                    isPlaying.value = state.state == PlaybackState.STATE_PLAYING
-                }
-            }
+            handler.post { applyPlaybackState(state) }
         }
     }
 
@@ -89,6 +141,7 @@ class MusicController(private val context: Context) {
                     albumArt.value = null
                     
                     val pkg = action.substringBeforeLast(".")
+                    activePackage.value = pkg
                     activeAppIcon.value = try {
                         this@MusicController.context.packageManager.getApplicationIcon(pkg)
                     } catch (_: Exception) {
@@ -116,26 +169,23 @@ class MusicController(private val context: Context) {
         activeController?.unregisterCallback(sessionCallback)
         activeController = null
 
-        val controller = controllers?.firstOrNull()
+        val controller = controllers?.firstOrNull {
+            it.playbackState?.state == PlaybackState.STATE_PLAYING
+        } ?: controllers?.firstOrNull()
         if (controller != null) {
             activeController = controller
             controller.registerCallback(sessionCallback)
-            
-            val metadata = controller.metadata
-            if (metadata != null) {
-                trackTitle.value = metadata.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "No Title"
-                artistName.value = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "Unknown Artist"
-                albumArt.value = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-                    ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
-                hasActiveMedia.value = true
-            }
-            
-            val pbState = controller.playbackState
-            if (pbState != null) {
-                isPlaying.value = pbState.state == PlaybackState.STATE_PLAYING
-            }
+
+            durationMs.value = 0L
+            positionMs.value = 0L
+            lastPositionUpdateElapsedMs.value = 0L
+            canSeek.value = false
+
+            applyMetadata(controller.metadata)
+            applyPlaybackState(controller.playbackState)
 
             val pkg = controller.packageName
+            activePackage.value = pkg
             activeAppIcon.value = try {
                 context.packageManager.getApplicationIcon(pkg)
             } catch (_: Exception) {
@@ -155,8 +205,14 @@ class MusicController(private val context: Context) {
             }
         } else {
             hasActiveMedia.value = false
+            isPlaying.value = false
             activeApp.value = null
+            activePackage.value = null
             activeAppIcon.value = null
+            albumArt.value = null
+            durationMs.value = 0L
+            positionMs.value = 0L
+            canSeek.value = false
         }
     }
 
