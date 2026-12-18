@@ -19,6 +19,7 @@ package com.android.axion.gamespace.gamebar
 
 import android.app.*
 import android.content.*
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Point
 import android.graphics.Rect
@@ -32,8 +33,11 @@ import com.android.settingslib.display.BrightnessUtils.*
 import androidx.collection.LruCache
 import androidx.core.graphics.drawable.*
 import androidx.compose.*
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.padding
@@ -48,7 +52,10 @@ import androidx.compose.material.icons.filled.ElectricBolt
 import androidx.compose.material.icons.filled.EnergySavingsLeaf
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -98,47 +105,137 @@ fun GamePanelCard(
     systemSettings: SystemSettings,
     tileRepository: TileRepository,
     maxHeight: Dp = Dp.Unspecified,
+    dockedOnLeft: Boolean = true,
+    onDismissPanel: () -> Unit = {},
+    onFocusableChanged: (Boolean) -> Unit = {},
 ) {
-    val panelWidth = 300.dp
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
+    val panelWidth = minOf(300.dp, (screenWidthDp - 92.dp).coerceAtLeast(250.dp))
 
     val initialMode = remember {
         fromSystemGameMode(gameModeUtils.activeGame?.mode ?: GameManager.GAME_MODE_STANDARD)
     }
     var selectedMode by remember { mutableStateOf(initialMode) }
     var headerExpanded by remember { mutableStateOf(false) }
+    var isEditingApps by remember { mutableStateOf(false) }
+    LaunchedEffect(isEditingApps) {
+        onFocusableChanged(isEditingApps)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onFocusableChanged(false) }
+    }
+    var quickStartCsv by remember { mutableStateOf(appSettings.quickStartApps) }
+    var cardHeightPx by remember { mutableIntStateOf(0) }
+
+    val seededByPkg = remember(apps) { apps.associateBy { it.packageName } }
+    val currentApps = remember(quickStartCsv, seededByPkg) {
+        val pm = context.packageManager
+        quickStartCsv.split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .mapNotNull { pkg ->
+                seededByPkg[pkg] ?: runCatching {
+                    val info = pm.getApplicationInfo(pkg, 0)
+                    AppInfo(
+                        name = pm.getApplicationLabel(info).toString(),
+                        icon = pm.getApplicationIcon(info),
+                        packageName = pkg,
+                    )
+                }.getOrNull()
+            }
+    }
 
     val time = rememberCurrentTime()
+    val rawCardHeightDp = with(density) { cardHeightPx.toDp() }
+    val animatedCardHeightDp by animateDpAsState(
+        targetValue = rawCardHeightDp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "quick_rail_height",
+    )
+    val cardHeightDp = if (cardHeightPx > 0) animatedCardHeightDp else Dp.Unspecified
+    val menuAlpha = (appSettings.menuOpacity / 100f).coerceIn(0.4f, 1f)
+    val panelContainerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = menuAlpha)
+    val showQuickStartSidebar = tileRepository.isQuickStartAppsVisible.value
 
-    Card(
-        modifier = Modifier
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {}
+    LaunchedEffect(showQuickStartSidebar) {
+        if (!showQuickStartSidebar && isEditingApps) {
+            isEditingApps = false
+        }
+    }
+
+    val sidebarContent = @Composable {
+        if (showQuickStartSidebar) {
+            QuickStartAppSidebar(
+                apps = currentApps,
+                targetHeight = cardHeightDp,
+                containerColor = panelContainerColor,
+                isEditingApps = isEditingApps,
+                onToggleEditApps = { isEditingApps = !isEditingApps },
+                onLongPressApp = { isEditingApps = true },
+                onAppLaunched = onDismissPanel,
             )
-            .width(panelWidth)
-            .wrapContentHeight(),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+        }
+    }
+
+    val mainCardContent = @Composable {
+        Card(
+            modifier = Modifier
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+                .width(panelWidth)
+                .wrapContentHeight()
+                .onSizeChanged { cardHeightPx = it.height },
+            shape = RoundedCornerShape(16.dp),
+            elevation = CardDefaults.cardElevation(),
+            colors = CardDefaults.cardColors(containerColor = panelContainerColor)
+        ) {
+            GamePanelContent(
+                appSettings = appSettings,
+                musicController = musicController,
+                headerExpanded = headerExpanded,
+                onToggleExpand = { headerExpanded = !headerExpanded },
+                selectedMode = selectedMode,
+                onModeChange = { mode ->
+                    selectedMode = mode
+                    gameModeUtils.setActiveGameMode(systemSettings, mode.toSystemGameMode())
+                },
+                interactor = interactor,
+                fpsInteractor = fpsInteractor,
+                time = time,
+                tileRepository = tileRepository,
+                maxHeight = maxHeight,
+                isEditingApps = isEditingApps,
+                selectedQuickAppsCsv = quickStartCsv,
+                onQuickAppsChanged = { updatedCsv ->
+                    quickStartCsv = updatedCsv
+                    appSettings.quickStartApps = updatedCsv
+                },
+                onCloseEditApps = { isEditingApps = false },
+                onDismissPanel = onDismissPanel,
+            )
+        }
+    }
+
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        GamePanelContent(
-            appSettings = appSettings,
-            musicController = musicController,
-            apps = apps,
-            headerExpanded = headerExpanded,
-            onToggleExpand = { headerExpanded = !headerExpanded },
-            selectedMode = selectedMode,
-            onModeChange = { mode ->
-                selectedMode = mode
-                gameModeUtils.setActiveGameMode(systemSettings, mode.toSystemGameMode())
-            },
-            interactor = interactor,
-            fpsInteractor = fpsInteractor,
-            time = time,
-            tileRepository = tileRepository,
-            maxHeight = maxHeight,
-        )
+        if (dockedOnLeft) {
+            sidebarContent()
+            mainCardContent()
+        } else {
+            mainCardContent()
+            sidebarContent()
+        }
     }
 }
 
@@ -146,7 +243,6 @@ fun GamePanelCard(
 fun GamePanelContent(
     appSettings: AppSettings,
     musicController: MusicController,
-    apps: List<AppInfo>,
     headerExpanded: Boolean,
     onToggleExpand: () -> Unit,
     selectedMode: GameMode,
@@ -156,13 +252,33 @@ fun GamePanelContent(
     time: String,
     tileRepository: TileRepository,
     maxHeight: Dp = Dp.Unspecified,
+    isEditingApps: Boolean = false,
+    selectedQuickAppsCsv: String = "",
+    onQuickAppsChanged: (String) -> Unit = {},
+    onCloseEditApps: () -> Unit = {},
+    onDismissPanel: () -> Unit = {},
 ) {
     var isEditing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isEditingApps) {
+        if (isEditingApps) isEditing = false
+    }
 
     val scrollState = rememberScrollState()
 
     val resolvedMaxHeight = if (maxHeight != Dp.Unspecified) maxHeight else {
         (LocalConfiguration.current.screenHeightDp - 64).dp
+    }
+
+    if (isEditingApps) {
+        QuickStartAppsEditPanel(
+            selectedCsv = selectedQuickAppsCsv,
+            activeGamePackage = appSettings.activeGamePackage,
+            maxHeight = resolvedMaxHeight,
+            onSelectionChanged = onQuickAppsChanged,
+            onClose = onCloseEditApps,
+        )
+        return
     }
 
     Column(
@@ -188,10 +304,6 @@ fun GamePanelContent(
 
             if (appSettings.musicPlayerEnabled) {
                 MusicPlayerCard(musicController = musicController)
-            }
-
-            if (apps.isEmpty() == false) {
-                QuickStartAppSidebar(apps = apps)
             }
 
             PanelContent(
@@ -524,6 +636,11 @@ fun TileEditPanel(
 
     var activeGridOffset by remember { mutableStateOf(Offset.Zero) }
 
+    BackHandler {
+        tileRepository.updateTileSelection(dragDropState.tileIds())
+        onClose()
+    }
+
     val localMaxHeight = (LocalConfiguration.current.screenHeightDp - 64).dp
 
     Column(
@@ -587,6 +704,12 @@ fun TileEditPanel(
                 title = stringResource(R.string.music_player_enabled_title),
                 checked = tileRepository.isMusicPlayerVisible.value,
                 onCheckedChange = { tileRepository.setMusicPlayerEnabled(it) }
+            )
+
+            SettingToggleRow(
+                title = stringResource(R.string.quick_start_apps_title),
+                checked = tileRepository.isQuickStartAppsVisible.value,
+                onCheckedChange = { tileRepository.setQuickStartAppsEnabled(it) }
             )
         }
 
@@ -1181,32 +1304,300 @@ fun GameModeSelector(
 }
 
 @Composable
-fun QuickStartAppSidebar(apps: List<AppInfo>) {
+fun QuickStartAppSidebar(
+    apps: List<AppInfo>,
+    targetHeight: Dp = Dp.Unspecified,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    isEditingApps: Boolean = false,
+    onToggleEditApps: () -> Unit = {},
+    onLongPressApp: () -> Unit = {},
+    onAppLaunched: () -> Unit = {},
+) {
     val scrollState = rememberScrollState()
-    val context = LocalContext.current
+    val hasApps = apps.isNotEmpty()
+    val useMatchedHeight = hasApps && targetHeight != Dp.Unspecified && targetHeight > 56.dp
+    val heightModifier = if (useMatchedHeight) {
+        Modifier.height(targetHeight)
+    } else {
+        Modifier.wrapContentHeight()
+    }
 
-    Box(
-        modifier = Modifier.padding(end = 0.dp)
+    Card(
+        modifier = Modifier
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
+            .width(56.dp)
+            .then(heightModifier),
+        shape = RoundedCornerShape(28.dp),
+        elevation = CardDefaults.cardElevation(),
+        colors = CardDefaults.cardColors(
+            containerColor = containerColor
+        ),
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .wrapContentHeight()
-                .background(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(12.dp)
-                )
-                .padding(8.dp)
+                .then(if (useMatchedHeight) Modifier.fillMaxHeight() else Modifier)
+                .padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(
+            if (hasApps) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (useMatchedHeight) {
+                                Modifier
+                                    .weight(1f)
+                                    .verticalScroll(scrollState)
+                            } else {
+                                Modifier
+                            }
+                        ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    apps.forEach { app ->
+                        key(app.packageName) {
+                            QuickStartAppIcon(
+                                appInfo = app,
+                                onLongPress = onLongPressApp,
+                                onLaunched = onAppLaunched,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .width(24.dp)
+                        .height(1.5.dp)
+                        .clip(RoundedCornerShape(1.dp))
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f))
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isEditingApps) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surface
+                    )
+                    .clickable(onClick = onToggleEditApps),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (isEditingApps) Icons.Rounded.Check else Icons.Rounded.Add,
+                    contentDescription = stringResource(R.string.quick_start_apps_title),
+                    tint = if (isEditingApps) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickStartAppsEditPanel(
+    selectedCsv: String,
+    activeGamePackage: String?,
+    maxHeight: Dp,
+    onSelectionChanged: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    BackHandler(onBack = onClose)
+
+    val context = LocalContext.current
+    var searchQuery by remember { mutableStateOf("") }
+    var installedApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+
+    val selectedList = remember(selectedCsv) {
+        selectedCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+    }
+    val selectedSet = remember(selectedList) { selectedList.toSet() }
+
+    LaunchedEffect(activeGamePackage) {
+        val loaded = withContext(Dispatchers.IO) {
+            val pm = context.packageManager
+            val intent = Intent(Intent.ACTION_MAIN, null).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+            }
+            pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0))
+                .mapNotNull { ri ->
+                    val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
+                    if (pkg == context.packageName || pkg == activeGamePackage) return@mapNotNull null
+                    runCatching {
+                        val info = pm.getApplicationInfo(
+                            pkg,
+                            PackageManager.ApplicationInfoFlags.of(0),
+                        )
+                        AppInfo(
+                            name = pm.getApplicationLabel(info).toString(),
+                            icon = pm.getApplicationIcon(info),
+                            packageName = pkg,
+                        )
+                    }.getOrNull()
+                }
+                .distinctBy { it.packageName }
+                .sortedBy { it.name.lowercase() }
+        }
+        installedApps = loaded
+        isLoading = false
+    }
+
+    val initialSelectedOnOpen = remember { selectedSet }
+    val filteredApps = remember(installedApps, searchQuery, initialSelectedOnOpen) {
+        val q = searchQuery.trim().lowercase()
+        val base = if (q.isEmpty()) {
+            installedApps
+        } else {
+            installedApps.filter {
+                it.name.lowercase().contains(q) || it.packageName.lowercase().contains(q)
+            }
+        }
+        val (pinned, rest) = base.partition { it.packageName in initialSelectedOnOpen }
+        pinned + rest
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = maxHeight)
+            .padding(top = 4.dp, start = 12.dp, end = 12.dp, bottom = 12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onClose) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.back),
+                )
+            }
+            Text(
+                text = stringResource(R.string.quick_start_apps_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.search_apps),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+        )
+
+        if (isLoading) {
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(scrollState),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
+                    .height(180.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                apps.forEach { app ->
-                    QuickStartAppIcon(appInfo = app)
+                CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                filteredApps.forEach { app ->
+                    val isSelected = app.packageName in selectedSet
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (isSelected) MaterialTheme.colorScheme.secondaryContainer
+                                else MaterialTheme.colorScheme.surface
+                            )
+                            .clickable {
+                                val next = if (isSelected) {
+                                    selectedList.filterNot { it == app.packageName }
+                                } else {
+                                    selectedList + app.packageName
+                                }
+                                onSelectionChanged(next.joinToString(","))
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Image(
+                            painter = rememberDrawablePainter(app.icon),
+                            contentDescription = app.name,
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape),
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = app.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1265,16 +1656,28 @@ fun Drawable.toPainter(): Painter {
 @Composable
 fun QuickStartAppIcon(
     appInfo: AppInfo,
+    onLongPress: (() -> Unit)? = null,
+    onLaunched: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val painter = rememberDrawablePainter(appInfo.icon)
+    val haptic = LocalHapticFeedback.current
     Box(
         modifier = modifier
             .size(40.dp)
             .clip(CircleShape)
-            .clickable {
-                launchAppInFreeformMode(appInfo.packageName)
-            },
+            .combinedClickable(
+                onClick = {
+                    launchAppInFreeformMode(appInfo.packageName)
+                    onLaunched()
+                },
+                onLongClick = onLongPress?.let { callback ->
+                    {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        callback()
+                    }
+                },
+            ),
         contentAlignment = Alignment.Center
     ) {
         Image(

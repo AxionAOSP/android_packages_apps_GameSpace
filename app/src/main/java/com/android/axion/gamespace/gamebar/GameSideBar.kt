@@ -29,6 +29,7 @@ import android.os.Process
 import android.os.UserHandle
 import android.provider.Settings
 import android.view.*
+import android.widget.FrameLayout
 import android.window.TaskFpsCallback
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
@@ -98,6 +99,18 @@ class GameSidebar(
 
     private val noOpBackDispatcherOwner = object : OnBackPressedDispatcherOwner {
         override val onBackPressedDispatcher = OnBackPressedDispatcher()
+        private val reg = LifecycleRegistry(this).apply {
+            currentState = Lifecycle.State.RESUMED
+        }
+        override val lifecycle: Lifecycle get() = reg
+    }
+
+    private val panelBackDispatcherOwner = object : OnBackPressedDispatcherOwner {
+        override val onBackPressedDispatcher = OnBackPressedDispatcher {
+            if (!panelDismissing.value) {
+                requestDismissPanel()
+            }
+        }
         private val reg = LifecycleRegistry(this).apply {
             currentState = Lifecycle.State.RESUMED
         }
@@ -264,6 +277,7 @@ class GameSidebar(
         if (panelShowing) return
         panelShowing = true
         panelDismissing.value = false
+        setPanelFocusable(false)
         handler.removeCallbacks(idleRunnable)
         isIdleState.value = false
 
@@ -285,7 +299,24 @@ class GameSidebar(
     }
 
     private fun requestDismissPanel() {
+        setPanelFocusable(false)
         panelDismissing.value = true
+    }
+
+    private fun setPanelFocusable(focusable: Boolean) {
+        val newFlags = if (focusable) {
+            panelLayoutParam.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+        } else {
+            panelLayoutParam.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        }
+        if (panelLayoutParam.flags != newFlags) {
+            panelLayoutParam.flags = newFlags
+            panelView?.let { pv ->
+                if (pv.isAttachedToWindow) {
+                    runCatching { wm.updateViewLayout(pv, panelLayoutParam) }
+                }
+            }
+        }
     }
 
     private fun removePanelAndRestoreCircle() {
@@ -323,17 +354,43 @@ class GameSidebar(
         if (::gameBarView.isInitialized) gameBarView.visibility = View.VISIBLE
     }
 
-    private fun createPanelView(): ComposeView {
-        return ComposeView(context).apply {
+    private fun createPanelView(): View {
+        val composeView = ComposeView(context)
+        return object : FrameLayout(context) {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                    if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
+                        panelBackDispatcherOwner.onBackPressedDispatcher.onBackPressed()
+                    }
+                    return true
+                }
+                return super.dispatchKeyEvent(event)
+            }
+        }.apply {
+            isFocusable = true
+            isFocusableInTouchMode = true
+            addView(
+                composeView,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                ),
+            )
             repeatWhenAttached {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-                    setContent {
-                        MaterialExpressiveTheme(
-                            colorScheme = dynamicDarkColorScheme(context),
-                            motionScheme = MotionScheme.expressive(),
+                    composeView.setViewCompositionStrategy(
+                        ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
+                    )
+                    composeView.setContent {
+                        CompositionLocalProvider(
+                            LocalOnBackPressedDispatcherOwner provides panelBackDispatcherOwner,
                         ) {
-                            PanelContent()
+                            MaterialExpressiveTheme(
+                                colorScheme = dynamicDarkColorScheme(context),
+                                motionScheme = MotionScheme.expressive(),
+                            ) {
+                                PanelContent()
+                            }
                         }
                     }
                 }
@@ -426,10 +483,6 @@ class GameSidebar(
                         scaleY = panelScale
                         transformOrigin = TransformOrigin(transformOriginX, transformOriginY)
                     }
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) {}
             ) {
                 GamePanelCard(
                     appSettings = appSettings,
@@ -441,6 +494,9 @@ class GameSidebar(
                     systemSettings = settings,
                     tileRepository = tileRepository,
                     maxHeight = panelMaxHeight,
+                    dockedOnLeft = circleOnLeft,
+                    onDismissPanel = { if (!dismissing) requestDismissPanel() },
+                    onFocusableChanged = { setPanelFocusable(it) },
                 )
             }
         }

@@ -23,6 +23,8 @@ import android.content.pm.PackageManager
 import android.os.IDeviceIdleController
 import android.os.RemoteException
 import android.os.ServiceManager
+import android.os.SystemProperties
+import android.os.UserHandle
 import android.provider.Settings
 import com.android.axion.gamespace.R
 import com.android.axion.gamespace.data.GameConfig
@@ -60,6 +62,28 @@ class GameModeUtils @Inject constructor(private val context: Context) {
         val packageName = activeGame?.packageName ?: return
         manager?.setGameMode(packageName, mode)
         activeGame = setGameModeFor(packageName, systemSettings, mode)
+        syncPerformanceBoost(mode == GameManager.GAME_MODE_PERFORMANCE)
+    }
+
+    private fun syncPerformanceBoost(enable: Boolean) {
+        val resolver = context.contentResolver
+        val perfByUser = Settings.System.getIntForUser(
+            resolver,
+            "power_mode_perf_by_user",
+            0,
+            UserHandle.USER_CURRENT,
+        )
+        if (perfByUser == 1) return
+        val value = if (enable) 1 else 0
+        Settings.System.putIntForUser(
+            resolver,
+            "persist.sys.power_mode_perf",
+            value,
+            UserHandle.USER_CURRENT,
+        )
+        runCatching {
+            SystemProperties.set("persist.sys.power_mode_perf", if (enable) "1" else "0")
+        }
     }
 
     fun setGameModeFor(packageName: String, systemSettings: SystemSettings, mode: Int): UserGame {

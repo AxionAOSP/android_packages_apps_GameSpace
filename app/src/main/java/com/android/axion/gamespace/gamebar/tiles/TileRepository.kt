@@ -135,6 +135,7 @@ class TileRepository @Inject constructor(
     val isBrightnessVisible: MutableState<Boolean> = mutableStateOf(appSettings.brightnessEnabled)
     val isFpsGraphVisible: MutableState<Boolean> = mutableStateOf(appSettings.fpsGraphEnabled)
     val isMusicPlayerVisible: MutableState<Boolean> = mutableStateOf(appSettings.musicPlayerEnabled)
+    val isQuickStartAppsVisible: MutableState<Boolean> = mutableStateOf(appSettings.quickStartAppsEnabled)
 
     fun init(platform: AxPlatformClient) {
         this.platform = platform
@@ -174,6 +175,11 @@ class TileRepository @Inject constructor(
     fun setMusicPlayerEnabled(enabled: Boolean) {
         isMusicPlayerVisible.value = enabled
         appSettings.musicPlayerEnabled = enabled
+    }
+
+    fun setQuickStartAppsEnabled(enabled: Boolean) {
+        isQuickStartAppsVisible.value = enabled
+        appSettings.quickStartAppsEnabled = enabled
     }
 
     fun updateTileSelection(selectedIds: List<String>) {
