@@ -196,6 +196,16 @@
     <string name="tile_smart_pixels">Píxeles inteligentes</string>
     <string name="tile_screen_record">Grabación de pantalla</string>
     <string name="tile_screenshot">Captura de pantalla</string>
+    <string name="tile_bypass_charge">Bypass Charge</string>
+    <string name="tile_gesture_lock">Gesture Lock</string>
+    <string name="tile_ringer_ring">Ring</string>
+    <string name="tile_ringer_vibrate">Vibrar</string>
+    <string name="tile_ringer_silent">Silencio</string>
+    <string name="tile_reset">Restablecer</string>
+    <string name="tile_category_gaming">Juegos</string>
+    <string name="tile_category_external">Apps &amp; Device</string>
+    <string name="tile_category_display_audio">Display &amp; Audio</string>
+    <string name="tile_category_system">Connectivity &amp; System</string>
     <!-- Icon Idle Transparency -->
     <string name="icon_idle_alpha_title">Transparencia del icono inactivo</string>
     <!-- Auto DND -->
