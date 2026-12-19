@@ -196,6 +196,16 @@
     <string name="tile_smart_pixels">Akıllı Pikseller</string>
     <string name="tile_screen_record">Ekran Kaydı</string>
     <string name="tile_screenshot">Ekran görüntüsü</string>
+    <string name="tile_bypass_charge">Bypass Charge</string>
+    <string name="tile_gesture_lock">Gesture Lock</string>
+    <string name="tile_ringer_ring">Ring</string>
+    <string name="tile_ringer_vibrate">Titreşim</string>
+    <string name="tile_ringer_silent">Sessiz</string>
+    <string name="tile_reset">Sıfırla</string>
+    <string name="tile_category_gaming">Oyun</string>
+    <string name="tile_category_external">Apps &amp; Device</string>
+    <string name="tile_category_display_audio">Display &amp; Audio</string>
+    <string name="tile_category_system">Connectivity &amp; System</string>
     <!-- Icon Idle Transparency -->
     <string name="icon_idle_alpha_title">Simge boşta şeffaflığı</string>
     <!-- Auto DND -->
