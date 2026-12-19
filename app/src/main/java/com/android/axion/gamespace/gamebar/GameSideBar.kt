@@ -19,7 +19,6 @@
 package com.android.axion.gamespace.gamebar
 
 import android.annotation.SuppressLint
-import android.app.ActivityTaskManager
 import android.content.*
 import android.content.res.Configuration
 import android.graphics.PixelFormat
@@ -30,7 +29,6 @@ import android.os.UserHandle
 import android.provider.Settings
 import android.view.*
 import android.widget.FrameLayout
-import android.window.TaskFpsCallback
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -63,8 +61,6 @@ import com.android.axion.gamespace.gamebar.mapper.MapperController
 import com.android.axion.gamespace.gamebar.tiles.*
 import com.android.axion.gamespace.utils.*
 import kotlin.math.roundToInt
-import java.math.RoundingMode
-import java.text.DecimalFormat
 
 class GameSidebar(
     private val context: Context,
@@ -122,7 +118,6 @@ class GameSidebar(
     private val panelDismissing = mutableStateOf(false)
 
     private val showFpsState = mutableStateOf(false)
-    private val fpsTextState = mutableStateOf("")
     private val isLockedState = mutableStateOf(false)
     private val isIdleState = mutableStateOf(false)
     private val idleAlphaState = mutableFloatStateOf((appSettings.iconIdleAlpha / 100f).coerceIn(0.10f, 1f))
@@ -136,18 +131,6 @@ class GameSidebar(
     private var dragStartRawY = 0f
     private var dragStartParamX = 0
     private var dragStartParamY = 0
-    private val taskManager by lazy { ActivityTaskManager.getService() }
-
-    private val taskFpsCallback = object : TaskFpsCallback() {
-        override fun onFpsReported(fps: Float) {
-            if (::gameBarView.isInitialized && gameBarView.isAttachedToWindow) {
-                val formatted = DecimalFormat("#").apply {
-                    roundingMode = RoundingMode.HALF_EVEN
-                }.format(fps)
-                handler.post { fpsTextState.value = formatted }
-            }
-        }
-    }
 
     fun refreshIdleAlpha() {
         idleAlphaState.floatValue = (appSettings.iconIdleAlpha / 100f).coerceIn(0.10f, 1f)
@@ -182,9 +165,10 @@ class GameSidebar(
                             colorScheme = dynamicDarkColorScheme(context),
                             motionScheme = MotionScheme.expressive(),
                         ) {
+                            val liveFpsText by fpsInteractor.fpsText.collectAsState()
                             GameBarView(
                                 showFps = showFpsState.value,
-                                fpsText = fpsTextState.value,
+                                fpsText = liveFpsText,
                                 isLocked = isLockedState.value,
                                 isIdle = isIdleState.value,
                                 idleAlpha = idleAlphaState.floatValue,
@@ -206,7 +190,6 @@ class GameSidebar(
                                 onToggleFps = {
                                     showFpsState.value = !showFpsState.value
                                     appSettings.showFps = showFpsState.value
-                                    updateFpsTracking()
                                     scheduleIdle()
                                 },
                                 pillExpanded = pillExpandedState.value,
@@ -222,24 +205,35 @@ class GameSidebar(
                                 },
                                 collapseRequestKey = collapseRequestState.intValue,
                                 onDragStart = {
-                                    val loc = IntArray(2)
-                                    gameBarView.getLocationOnScreen(loc)
-                                    gameBarLayoutParam.gravity = Gravity.TOP or Gravity.START
-                                    gameBarLayoutParam.x = loc[0]
-                                    gameBarLayoutParam.y = loc[1]
-                                    runCatching { wm.updateViewLayout(gameBarView, gameBarLayoutParam) }
-                                    Pair(loc[0], loc[1])
+                                    dragStartParamX = gameBarLayoutParam.x
+                                    dragStartParamY = gameBarLayoutParam.y
+                                    dragStartRawX = lastRawX
+                                    dragStartRawY = lastRawY
                                 },
-                                onDragUpdate = { x, y ->
-                                    gameBarLayoutParam.x = x
-                                    gameBarLayoutParam.y = y
-                                    runCatching { wm.updateViewLayout(gameBarView, gameBarLayoutParam) }
+                                onDragMove = {
+                                    val maxX = (wm.maximumWindowMetrics.bounds.width() - gameBarView.width).coerceAtLeast(0)
+                                    val rawDx = (lastRawX - dragStartRawX).roundToInt()
+                                    val rawDy = (lastRawY - dragStartRawY).roundToInt()
+                                    val newX = (if (circleOnLeft) dragStartParamX + rawDx else dragStartParamX - rawDx).coerceIn(0, maxX)
+                                    val newY = (dragStartParamY + rawDy).coerceIn(safeArea, safeHeight)
+                                    if (gameBarLayoutParam.x != newX || gameBarLayoutParam.y != newY) {
+                                        gameBarLayoutParam.x = newX
+                                        gameBarLayoutParam.y = newY
+                                        runCatching { wm.updateViewLayout(gameBarView, gameBarLayoutParam) }
+                                    }
                                 },
-                                onDragEnd = { x, y ->
-                                    circleOnLeft = x < halfWidth
+                                onDragEnd = {
+                                    val screenW = wm.maximumWindowMetrics.bounds.width()
+                                    val viewW = gameBarView.width
+                                    val centerX = if (circleOnLeft) {
+                                        gameBarLayoutParam.x + viewW / 2
+                                    } else {
+                                        screenW - gameBarLayoutParam.x - viewW / 2
+                                    }
+                                    circleOnLeft = centerX < halfWidth
                                     dockedOnLeftState.value = circleOnLeft
                                     appSettings.x = if (circleOnLeft) -1 else 1
-                                    appSettings.y = y
+                                    appSettings.y = gameBarLayoutParam.y
                                     dockGameBar()
                                     runCatching { wm.updateViewLayout(gameBarView, gameBarLayoutParam) }
                                     scheduleIdle()
@@ -279,7 +273,6 @@ class GameSidebar(
 
     fun onGameLeave() {
         mapperController.onGameLeave()
-        stopFpsTracking()
         shouldClose = true
         isLockedState.value = false
         Settings.Secure.putIntForUser(
@@ -571,20 +564,6 @@ class GameSidebar(
         collapseRequestState.intValue = collapseRequestState.intValue + 1
     }
 
-    private fun updateFpsTracking() {
-        if (showFpsState.value) {
-            taskManager?.focusedRootTaskInfo?.taskId?.let {
-                wm.registerTaskFpsCallback(it, Runnable::run, taskFpsCallback)
-            }
-        } else {
-            stopFpsTracking()
-        }
-    }
-
-    private fun stopFpsTracking() {
-        runCatching { wm.unregisterTaskFpsCallback(taskFpsCallback) }
-    }
-
     private fun updateScreenMetrics() {
         val bounds = wm.maximumWindowMetrics.bounds
         halfWidth = bounds.width() / 2
@@ -603,7 +582,6 @@ class GameSidebar(
         runCatching { wm.updateViewLayout(gameBarView, gameBarLayoutParam) }
         refreshIdleAlpha()
         showFpsState.value = appSettings.showFps
-        updateFpsTracking()
         scheduleIdle()
     }
 

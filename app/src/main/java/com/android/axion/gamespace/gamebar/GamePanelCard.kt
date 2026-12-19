@@ -1169,7 +1169,8 @@ fun FpsGraph(
     
     val normalizedPoints = remember(fpsHistory, graphData.second) {
         val clampedMaxFps = graphData.second
-        fpsHistory.map { fps -> (fps / clampedMaxFps).coerceIn(0f, 1f) }
+        val mapped = fpsHistory.map { fps -> (fps / clampedMaxFps).coerceIn(0f, 1f) }
+        if (mapped.size == 1) listOf(mapped[0], mapped[0]) else mapped
     }
     
     Box(

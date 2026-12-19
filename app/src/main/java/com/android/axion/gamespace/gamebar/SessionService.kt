@@ -90,12 +90,11 @@ class SessionService : Hilt_SessionService() {
             }
         }
 
-        if (key != null && key.endsWith(AppSettings.KEY_FPS_GRAPH_ENABLED)) {
-            if (appSettings.fpsGraphEnabled) {
-                fpsInteractor.start()
-            } else {
-                fpsInteractor.dispose()
-            }
+        if (key != null && (
+            key.endsWith(AppSettings.KEY_FPS_GRAPH_ENABLED) ||
+            key.endsWith(AppSettings.KEY_SHOW_FPS)
+        )) {
+            syncFpsTracking()
         }
 
         if (key != null && key.endsWith(AppSettings.KEY_ICON_IDLE_ALPHA)) {
@@ -202,8 +201,14 @@ class SessionService : Hilt_SessionService() {
         sidebar.onGameStart(packageName)
 
         callListener.init()
-        if (appSettings.fpsGraphEnabled) {
-            fpsInteractor.start()
+        syncFpsTracking(packageName)
+    }
+
+    private fun syncFpsTracking(packageName: String? = currentPackage) {
+        if (packageName != null && (appSettings.fpsGraphEnabled || appSettings.showFps)) {
+            fpsInteractor.start(packageName)
+        } else {
+            fpsInteractor.dispose(clearHistory = false)
         }
     }
 
@@ -218,7 +223,7 @@ class SessionService : Hilt_SessionService() {
         sidebar.onGameLeave()
         session.unregister()
         callListener.destroy()
-        fpsInteractor.dispose()
+        fpsInteractor.dispose(clearHistory = true)
         restoreAutoDnd()
 
         currentPackage = null
