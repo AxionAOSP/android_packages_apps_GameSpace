@@ -20,9 +20,11 @@ package com.android.axion.gamespace.gamebar
 
 import android.view.HapticFeedbackConstants
 import kotlin.math.abs
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -95,6 +97,7 @@ fun GameBarView(
     idleAlpha: Float,
     dockedOnLeft: Boolean,
     mapperEnabled: Boolean,
+    onTouchActivity: () -> Unit = {},
     onShowPanel: () -> Unit,
     onToggleLock: () -> Unit,
     onMapControls: () -> Unit,
@@ -119,8 +122,13 @@ fun GameBarView(
         }
     }
 
+    val effectiveIdle = isIdle && !pillExpanded
     val animatedPillAlpha by animateFloatAsState(
-        targetValue = if (isIdle) idleAlpha else 1f,
+        targetValue = if (effectiveIdle) idleAlpha else 1f,
+        animationSpec = tween(
+            durationMillis = if (effectiveIdle) 550 else 140,
+            easing = FastOutSlowInEasing,
+        ),
         label = "pillAlpha",
     )
 
@@ -148,12 +156,13 @@ fun GameBarView(
     }
 
     val edgeGestureModifier = Modifier
-        .pointerInput(dockedOnLeft, onShowPanel) {
+        .pointerInput(dockedOnLeft, onShowPanel, onTouchActivity) {
             val swipeThresholdPx = SWIPE_OPEN_THRESHOLD_DP.dp.toPx()
             val touchSlop = viewConfiguration.touchSlop
 
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
+                onTouchActivity()
                 val downPos = down.position
                 var latestPos = downPos
 
@@ -214,7 +223,8 @@ fun GameBarView(
                             }
                         }
                         if (!opened) {
-                                    }
+                            onTouchActivity()
+                        }
                     }
                     EdgeGestureOutcome.CANCELLED -> onTouchActivity()
                     null -> {

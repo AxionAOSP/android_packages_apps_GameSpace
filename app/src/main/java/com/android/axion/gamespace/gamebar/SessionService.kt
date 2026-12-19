@@ -97,6 +97,10 @@ class SessionService : Hilt_SessionService() {
                 fpsInteractor.dispose()
             }
         }
+
+        if (key != null && key.endsWith(AppSettings.KEY_ICON_IDLE_ALPHA)) {
+            sidebar.refreshIdleAlpha()
+        }
     }
 
     private var dndEnabledByUs = false

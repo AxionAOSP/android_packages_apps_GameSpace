@@ -97,7 +97,7 @@ class AppSettings @Inject constructor(private val context: Context) {
         set(point) = db.edit().putBoolean(KEY_CALL_OVERLAY_ENABLED, point).apply()
 
     var iconIdleAlpha: Int
-        get() = db.getInt(KEY_ICON_IDLE_ALPHA, 25)
+        get() = db.getInt(KEY_ICON_IDLE_ALPHA, 30)
         set(value) = db.edit().putInt(KEY_ICON_IDLE_ALPHA, value).apply()
 
     var autoDnd: Boolean

@@ -124,7 +124,8 @@ class GameSidebar(
     private val showFpsState = mutableStateOf(false)
     private val fpsTextState = mutableStateOf("")
     private val isLockedState = mutableStateOf(false)
-    private val isIdleState = mutableStateOf(true)
+    private val isIdleState = mutableStateOf(false)
+    private val idleAlphaState = mutableFloatStateOf((appSettings.iconIdleAlpha / 100f).coerceIn(0.10f, 1f))
     private val collapseRequestState = mutableIntStateOf(0)
     private var pillExpanded = false
     private val pillExpandedState = mutableStateOf(false)
@@ -146,6 +147,10 @@ class GameSidebar(
                 handler.post { fpsTextState.value = formatted }
             }
         }
+    }
+
+    fun refreshIdleAlpha() {
+        idleAlphaState.floatValue = (appSettings.iconIdleAlpha / 100f).coerceIn(0.10f, 1f)
     }
 
     fun onCreate() {
@@ -182,9 +187,10 @@ class GameSidebar(
                                 fpsText = fpsTextState.value,
                                 isLocked = isLockedState.value,
                                 isIdle = isIdleState.value,
-                                idleAlpha = (appSettings.iconIdleAlpha / 100f).coerceAtLeast(0.05f),
+                                idleAlpha = idleAlphaState.floatValue,
                                 dockedOnLeft = dockedOnLeftState.value,
                                 mapperEnabled = BuildFlags.MAPPER_ENABLED,
+                                onTouchActivity = { handler.post { scheduleIdle() } },
                                 onShowPanel = { handler.post { showPanel() } },
                                 onMapControls = { handler.post { enterMapperEdit() } },
                                 onToggleLock = {
@@ -205,7 +211,11 @@ class GameSidebar(
                                 },
                                 pillExpanded = pillExpandedState.value,
                                 barTopPx = barTopState.intValue,
-                                onExpanded = { handler.post { setPillExpanded(true) } },
+                                onExpanded = {
+                                    handler.removeCallbacks(idleRunnable)
+                                    isIdleState.value = false
+                                    handler.post { setPillExpanded(true) }
+                                },
                                 onCollapsed = {
                                     handler.post { setPillExpanded(false) }
                                     scheduleIdle()
@@ -591,6 +601,7 @@ class GameSidebar(
         gameBarLayoutParam.y = appSettings.y
         dockGameBar()
         runCatching { wm.updateViewLayout(gameBarView, gameBarLayoutParam) }
+        refreshIdleAlpha()
         showFpsState.value = appSettings.showFps
         updateFpsTracking()
         scheduleIdle()
