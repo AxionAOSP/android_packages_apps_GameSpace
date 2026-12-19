@@ -24,10 +24,10 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.content.SharedPreferences
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.content.SharedPreferences
 import android.util.Log
 import android.view.WindowManager
 import com.android.axion.platform.AxPlatformClient
@@ -40,7 +40,6 @@ import com.android.axion.gamespace.gamebar.brightness.BrightnessInteractor
 import com.android.axion.gamespace.gamebar.fps.FpsInteractor
 import com.android.axion.gamespace.gamebar.mapper.MapperController
 import com.android.axion.gamespace.gamebar.tiles.TileRepository
-import com.android.axion.gamespace.gamebar.tiles.ToggleableTile
 import com.android.axion.gamespace.utils.GameModeUtils
 import com.android.axion.gamespace.utils.ScreenUtils
 import javax.inject.Inject
@@ -116,7 +115,7 @@ class SessionService : Hilt_SessionService() {
         gameManager = getSystemService(Context.GAME_SERVICE) as GameManager
         gameModeUtils.bind(gameManager)
 
-        tileRepository.init(platform)
+        tileRepository.onSessionStarted(platform)
 
         val windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val mainHandler = Handler(Looper.getMainLooper())
@@ -188,8 +187,7 @@ class SessionService : Hilt_SessionService() {
         applyAutoDnd()
 
         appSettings.activeGamePackage = packageName
-        val crosshairTile = tileRepository.allAvailableTiles.find { it.id == "crosshair" } as? ToggleableTile
-        crosshairTile?.state?.value = appSettings.crosshairEnabled
+        tileRepository.syncSessionTiles()
 
         if (appSettings.musicPlayerEnabled) {
             musicController.register()
@@ -264,7 +262,7 @@ class SessionService : Hilt_SessionService() {
         Log.d(TAG, "SessionService destroyed")
         stopGameSession()
         callListener.release()
-        tileRepository.dispose()
+        tileRepository.onSessionStopped()
         gameModeUtils.unbind()
         danmakuService.destroy()
         super.onDestroy()

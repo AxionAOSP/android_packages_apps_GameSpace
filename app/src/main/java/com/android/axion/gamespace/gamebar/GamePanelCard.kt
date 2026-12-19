@@ -304,7 +304,10 @@ fun GamePanelContent(
                 onModeChange = onModeChange,
                 fpsInteractor = fpsInteractor,
                 onToggleExpand = onToggleExpand,
-                onEditClick = { isEditing = true },
+                onEditClick = {
+                    tileRepository.onEditModeEntered()
+                    isEditing = true
+                },
                 tileRepository = tileRepository
             )
 
@@ -320,6 +323,14 @@ fun GamePanelContent(
                 tileRepository = tileRepository,
                 currentMode = selectedMode,
                 onEditClick = { isEditing = true },
+                onTriggerTile = { tile ->
+                    if (tile.dismissPanelOnTrigger) {
+                        onDismissPanel()
+                        tileRepository.triggerAfterDismiss(tile)
+                    } else {
+                        tile.toggle()
+                    }
+                },
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -350,6 +361,7 @@ fun PanelContent(
     tileRepository: TileRepository,
     currentMode: GameMode,
     onEditClick: () -> Unit,
+    onTriggerTile: (TileAction) -> Unit = { it.toggle() },
     modifier: Modifier = Modifier
 ) {
     val tiles = tileRepository.tiles
@@ -375,35 +387,38 @@ fun PanelContent(
             }
         }
 
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxWidth(),
-            key = { pageIndex -> "page_$pageIndex" }
-        ) { pageIndex ->
-            val pageTiles = pages[pageIndex]
+        if (pages.isNotEmpty()) {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxWidth(),
+                key = { pageIndex -> "page_$pageIndex" }
+            ) { pageIndex ->
+                val pageTiles = pages.getOrNull(pageIndex).orEmpty()
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(168.dp)
-                    .padding(horizontal = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top)
-            ) {
-                pageTiles.chunked(4).forEach { rowTiles ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        rowTiles.forEach { tile ->
-                            key(tile.id) {
-                                TileButton(
-                                    tile = tile,
-                                    modifier = Modifier.weight(1f)
-                                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(168.dp)
+                        .padding(horizontal = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top)
+                ) {
+                    pageTiles.chunked(4).forEach { rowTiles ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            rowTiles.forEach { tile ->
+                                key(tile.id) {
+                                    TileButton(
+                                        tile = tile,
+                                        onTrigger = { onTriggerTile(tile) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
                             }
-                        }
-                        repeat(4 - rowTiles.size) {
-                            Spacer(modifier = Modifier.weight(1f))
+                            repeat(4 - rowTiles.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }
@@ -414,13 +429,19 @@ fun PanelContent(
             Row(
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 repeat(pages.size) { index ->
                     val isSelected = index == pagerState.currentPage
+                    val dotWidth by animateDpAsState(
+                        targetValue = if (isSelected) 18.dp else 6.dp,
+                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                        label = "tile_page_dot",
+                    )
                     Box(
                         modifier = Modifier
-                            .size(if (isSelected) 8.dp else 6.dp)
+                            .size(width = dotWidth, height = 6.dp)
                             .clip(CircleShape)
                             .background(
                                 if (isSelected)
@@ -633,14 +654,25 @@ fun TileEditPanel(
     tileRepository: TileRepository,
     onClose: () -> Unit
 ) {
-    val allTiles = remember { tileRepository.allAvailableTiles }
+    val allTiles = tileRepository.allAvailableTiles
     val dragDropState = remember { TileDragDropState(tileRepository.tiles, columns = 2) }
 
     val availableList = remember {
         val activeIds = tileRepository.tiles.map { it.id }.toSet()
         allTiles.filter { it.id !in activeIds }
-            .map { DragTileData(it.id, it.label, it.icon) }
+            .map { it.toDragData() }
             .toMutableStateList()
+    }
+
+    LaunchedEffect(allTiles) {
+        if (dragDropState.draggedTile == null) {
+            val activeIds = dragDropState.tileIds().toSet()
+            val refreshed = allTiles.filter { it.id !in activeIds }.map { it.toDragData() }
+            if (refreshed.map { it.id } != availableList.map { it.id }) {
+                availableList.clear()
+                availableList.addAll(refreshed)
+            }
+        }
     }
 
     var activeGridOffset by remember { mutableStateOf(Offset.Zero) }
@@ -660,7 +692,8 @@ fun TileEditPanel(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             IconButton(onClick = onClose) {
                 Icon(
@@ -669,6 +702,26 @@ fun TileEditPanel(
                 )
             }
             Spacer(modifier = Modifier.weight(1f))
+            FilledTonalButton(
+                onClick = {
+                    val defaults = tileRepository.resetToDefaultTiles()
+                    dragDropState.replaceAll(defaults)
+                    val activeIds = defaults.map { it.id }.toSet()
+                    availableList.clear()
+                    availableList.addAll(
+                        allTiles.filter { it.id !in activeIds }.map { it.toDragData() }
+                    )
+                },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.materialsymbols_ic_restart_alt_rounded_filled),
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.tile_reset))
+            }
             Button(
                 onClick = {
                     tileRepository.updateTileSelection(dragDropState.tileIds())
@@ -795,6 +848,8 @@ fun TileEditPanel(
                                     EditorGameTile(
                                         label = tile.label,
                                         icon = tile.icon,
+                                        iconDrawable = tile.iconDrawable,
+                                        isMonochromeIcon = tile.isMonochromeIcon,
                                         isAdded = true,
                                         onAction = {
                                             val removed = dragDropState.removeTile(tile.id)
@@ -847,38 +902,56 @@ fun TileEditPanel(
                         tileRepository.updateTileSelection(dragDropState.tileIds())
                     }
                 },
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            val rows = availableList.chunked(4)
-            rows.forEach { rowTiles ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    rowTiles.forEach { tile ->
-                        val isBeingDragged = dragDropState.isMoving(tile.id)
-
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(80.dp)
-                                .graphicsLayer { alpha = if (isBeingDragged) 0.3f else 1f }
-                                .dragAndDropAvailableTileSource(tile, dragDropState)
+            val categorySections = listOf(
+                TileCategory.GAMING to R.string.tile_category_gaming,
+                TileCategory.EXTERNAL to R.string.tile_category_external,
+                TileCategory.DISPLAY_AUDIO to R.string.tile_category_display_audio,
+                TileCategory.SYSTEM to R.string.tile_category_system,
+            )
+            categorySections.forEach { (category, titleRes) ->
+                val sectionTiles = availableList.filter { it.category == category }
+                if (sectionTiles.isNotEmpty()) {
+                    Text(
+                        text = stringResource(titleRes),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp, start = 2.dp),
+                    )
+                    sectionTiles.chunked(4).forEach { rowTiles ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            EditorGameTile(
-                                label = tile.label,
-                                icon = tile.icon,
-                                isAdded = false,
-                                onAction = {
-                                    availableList.remove(tile)
-                                    dragDropState.addTile(tile)
-                                    tileRepository.updateTileSelection(dragDropState.tileIds())
-                                },
-                            )
+                            rowTiles.forEach { tile ->
+                                val isBeingDragged = dragDropState.isMoving(tile.id)
+
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(80.dp)
+                                        .graphicsLayer { alpha = if (isBeingDragged) 0.3f else 1f }
+                                        .dragAndDropAvailableTileSource(tile, dragDropState)
+                                ) {
+                                    EditorGameTile(
+                                        label = tile.label,
+                                        icon = tile.icon,
+                                        iconDrawable = tile.iconDrawable,
+                                        isMonochromeIcon = tile.isMonochromeIcon,
+                                        isAdded = false,
+                                        onAction = {
+                                            availableList.remove(tile)
+                                            dragDropState.addTile(tile)
+                                            tileRepository.updateTileSelection(dragDropState.tileIds())
+                                        },
+                                    )
+                                }
+                            }
+                            repeat(4 - rowTiles.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
-                    }
-                    repeat(4 - rowTiles.size) {
-                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
@@ -900,12 +973,33 @@ fun TileEditPanel(
 }
 
 @Composable
+private fun rememberTileIconPainter(drawable: Drawable?): Painter? {
+    if (drawable == null) return null
+    val sizePx = with(LocalDensity.current) { 24.dp.roundToPx().coerceAtLeast(48) }
+    return remember(drawable, sizePx) {
+        runCatching {
+            val bmpDrawable = drawable as? android.graphics.drawable.BitmapDrawable
+            val existingBmp = bmpDrawable?.bitmap
+            if (existingBmp != null && !existingBmp.isRecycled) {
+                BitmapPainter(existingBmp.asImageBitmap())
+            } else {
+                val copy = drawable.constantState?.newDrawable()?.mutate() ?: drawable.mutate()
+                BitmapPainter(copy.toBitmap(width = sizePx, height = sizePx).asImageBitmap())
+            }
+        }.getOrNull()
+    }
+}
+
+@Composable
 fun EditorGameTile(
     label: String,
     icon: Int,
+    iconDrawable: Drawable? = null,
+    isMonochromeIcon: Boolean = true,
     isAdded: Boolean,
     onAction: () -> Unit,
 ) {
+    val drawablePainter = rememberTileIconPainter(iconDrawable)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -921,9 +1015,13 @@ fun EditorGameTile(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    painter = painterResource(icon),
+                    painter = drawablePainter ?: painterResource(icon),
                     contentDescription = label,
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = if (drawablePainter != null && !isMonochromeIcon) {
+                        Color.Unspecified
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -988,19 +1086,56 @@ fun SettingToggleRow(
 }
 
 @Composable
-fun TileButton(tile: TileAction, modifier: Modifier = Modifier) {
+fun TileButton(
+    tile: TileAction,
+    onTrigger: () -> Unit = { tile.toggle() },
+    modifier: Modifier = Modifier,
+) {
     val isEnabled by tile.observeEnabled()
-    val bgColor = if (isEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceBright
-    val fgColor = if (isEnabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    val isAvailable by tile.observeAvailable()
+    val liveLabel by tile.observeLabel()
+    val liveIcon by tile.observeIcon()
+    val liveDrawable by tile.observeIconDrawable()
+    val isMonochrome by tile.observeMonochromeIcon()
+    val drawablePainter = rememberTileIconPainter(liveDrawable)
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
+    val targetCorner = when {
+        isPressed && isAvailable -> 10.dp
+        isEnabled && isAvailable -> 14.dp
+        else -> 24.dp
+    }
+    val cornerRadius by animateDpAsState(
+        targetValue = targetCorner,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "tile_shape_morph",
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (isEnabled && isAvailable) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceBright
+        },
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "tile_bg_color",
+    )
+    val fgColor by animateColorAsState(
+        targetValue = if (isEnabled && isAvailable) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "tile_fg_color",
+    )
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.9f else 1f,
+        targetValue = if (isPressed && isAvailable) 0.92f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
         label = "press_scale",
     )
+    val tileShape = RoundedCornerShape(cornerRadius)
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1009,31 +1144,39 @@ fun TileButton(tile: TileAction, modifier: Modifier = Modifier) {
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
+                alpha = if (isAvailable) 1f else 0.38f
             }
             .height(80.dp),
     ) {
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .clip(CircleShape)
+                .clip(tileShape)
                 .background(bgColor)
                 .clickable(
+                    enabled = isAvailable,
                     interactionSource = interactionSource,
                     indication = null,
-                ) { tile.toggle() },
+                ) { onTrigger() },
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                painter = painterResource(tile.icon),
-                contentDescription = tile.label,
-                tint = fgColor,
+                painter = drawablePainter ?: painterResource(liveIcon),
+                contentDescription = liveLabel,
+                tint = if (drawablePainter != null && !isMonochrome) Color.Unspecified else fgColor,
                 modifier = Modifier.size(22.dp),
             )
         }
         Text(
-            text = tile.label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface,
+            text = liveLabel,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (isEnabled && isAvailable) FontWeight.SemiBold else FontWeight.Normal,
+            ),
+            color = if (isEnabled && isAvailable) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
             maxLines = 1,
             textAlign = TextAlign.Center,
             modifier = Modifier

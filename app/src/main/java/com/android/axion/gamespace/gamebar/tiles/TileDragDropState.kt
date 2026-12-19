@@ -16,6 +16,7 @@
 package com.android.axion.gamespace.gamebar.tiles
 
 import android.content.ClipData
+import android.graphics.drawable.Drawable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -58,6 +59,9 @@ data class DragTileData(
     val id: String,
     val label: String,
     val icon: Int,
+    val category: TileCategory = TileCategory.SYSTEM,
+    val iconDrawable: Drawable? = null,
+    val isMonochromeIcon: Boolean = true,
 )
 
 class TileDragDropState(initialTiles: List<TileAction>, val columns: Int = 2) {
@@ -139,9 +143,24 @@ class TileDragDropState(initialTiles: List<TileAction>, val columns: Int = 2) {
         val index = _tiles.indexOfFirst { it.id == id }
         return if (index != -1) _tiles.removeAt(index) else null
     }
+
+    fun replaceAll(newTiles: List<TileAction>) {
+        _tiles.clear()
+        _tiles.addAll(newTiles.map { it.toDragData() })
+        _itemPositions.clear()
+        draggedTile = null
+        dragType = null
+    }
 }
 
-private fun TileAction.toDragData() = DragTileData(id = id, label = label, icon = icon)
+fun TileAction.toDragData() = DragTileData(
+    id = id,
+    label = label,
+    icon = icon,
+    category = category,
+    iconDrawable = iconDrawable,
+    isMonochromeIcon = isMonochromeIcon,
+)
 
 private fun DragAndDropEvent.toOffset(): Offset {
     return toAndroidDragEvent().run { Offset(x, y) }

@@ -137,6 +137,9 @@ class GameSidebar(
     }
 
     fun onCreate() {
+        tileRepository.onGestureLockChanged = { locked ->
+            handler.post { isLockedState.value = locked }
+        }
         val composeView = ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         }
@@ -188,9 +191,11 @@ class GameSidebar(
                                     scheduleIdle()
                                 },
                                 onToggleFps = {
-                                    showFpsState.value = !showFpsState.value
-                                    appSettings.showFps = showFpsState.value
-                                    scheduleIdle()
+            showFpsState.value = !showFpsState.value
+            appSettings.showFps = showFpsState.value
+            (tileRepository.allAvailableTiles.find { it.id == "fps_info" } as? ToggleableTile)
+                ?.state?.value = showFpsState.value
+            scheduleIdle()
                                 },
                                 pillExpanded = pillExpandedState.value,
                                 barTopPx = barTopState.intValue,
@@ -323,6 +328,9 @@ class GameSidebar(
             Process.setProcessGroup(Process.myPid(), Process.THREAD_GROUP_TOP_APP)
             wm.addView(pv, panelLayoutParam)
             gameBarView.visibility = View.GONE
+            tileRepository.onPanelShown(
+                onRequestDismiss = { handler.post { requestDismissPanel() } },
+            )
         } catch (_: Exception) {
             brightnessInteractor.dispose()
             panelShowing = false
@@ -354,6 +362,7 @@ class GameSidebar(
         if (!panelShowing) return
         panelShowing = false
 
+        tileRepository.onPanelHidden()
         brightnessInteractor.dispose()
 
         panelView?.let { pv ->
@@ -376,6 +385,7 @@ class GameSidebar(
         panelShowing = false
         panelDismissing.value = true
 
+        tileRepository.onPanelHidden()
         brightnessInteractor.dispose()
 
         panelView?.let { pv ->
@@ -582,6 +592,12 @@ class GameSidebar(
         runCatching { wm.updateViewLayout(gameBarView, gameBarLayoutParam) }
         refreshIdleAlpha()
         showFpsState.value = appSettings.showFps
+        isLockedState.value = Settings.Secure.getIntForUser(
+            context.contentResolver,
+            "ax_gaming_gesture_lock",
+            0,
+            UserHandle.USER_CURRENT,
+        ) == 1
         scheduleIdle()
     }
 
