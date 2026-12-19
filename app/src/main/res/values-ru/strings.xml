@@ -196,6 +196,16 @@
     <string name="tile_smart_pixels">Умные пиксели</string>
     <string name="tile_screen_record">Запись экрана</string>
     <string name="tile_screenshot">Скриншот</string>
+    <string name="tile_bypass_charge">Bypass Charge</string>
+    <string name="tile_gesture_lock">Gesture Lock</string>
+    <string name="tile_ringer_ring">Звук</string>
+    <string name="tile_ringer_vibrate">Вибрация</string>
+    <string name="tile_ringer_silent">Без звука</string>
+    <string name="tile_reset">Сброс</string>
+    <string name="tile_category_gaming">Игры</string>
+    <string name="tile_category_external">Apps &amp; Device</string>
+    <string name="tile_category_display_audio">Display &amp; Audio</string>
+    <string name="tile_category_system">Connectivity &amp; System</string>
     <!-- Icon Idle Transparency -->
     <string name="icon_idle_alpha_title">Прозрачность неактивных значков</string>
     <!-- Auto DND -->
