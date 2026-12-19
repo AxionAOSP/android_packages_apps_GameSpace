@@ -62,6 +62,7 @@ import com.android.axion.gamespace.gamebar.fps.*
 import com.android.axion.gamespace.gamebar.mapper.MapperController
 import com.android.axion.gamespace.gamebar.tiles.*
 import com.android.axion.gamespace.utils.*
+import kotlin.math.roundToInt
 import java.math.RoundingMode
 import java.text.DecimalFormat
 
@@ -89,7 +90,8 @@ class GameSidebar(
     private var shouldClose = false
     private var panelShowing = false
 
-    private lateinit var gameBarView: ComposeView
+    private lateinit var gameBarView: View
+    private lateinit var gameBarComposeView: ComposeView
     private var panelView: View? = null
 
     private val firstPaint = Runnable { initActions() }
@@ -127,6 +129,12 @@ class GameSidebar(
     private var pillExpanded = false
     private val pillExpandedState = mutableStateOf(false)
     private val barTopState = mutableIntStateOf(0)
+    private var lastRawX = 0f
+    private var lastRawY = 0f
+    private var dragStartRawX = 0f
+    private var dragStartRawY = 0f
+    private var dragStartParamX = 0
+    private var dragStartParamY = 0
     private val taskManager by lazy { ActivityTaskManager.getService() }
 
     private val taskFpsCallback = object : TaskFpsCallback() {
@@ -141,11 +149,27 @@ class GameSidebar(
     }
 
     fun onCreate() {
-        gameBarView = ComposeView(context).apply {
+        val composeView = ComposeView(context).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        }
+        gameBarComposeView = composeView
+        gameBarView = object : FrameLayout(context) {
+            override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+                lastRawX = ev.rawX
+                lastRawY = ev.rawY
+                return super.dispatchTouchEvent(ev)
+            }
+        }.apply {
+            addView(
+                composeView,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
             repeatWhenAttached {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-                    setContent {
+                    composeView.setContent {
                         CompositionLocalProvider(
                             LocalOnBackPressedDispatcherOwner provides noOpBackDispatcherOwner,
                         ) {
@@ -275,6 +299,10 @@ class GameSidebar(
 
     private fun showPanel() {
         if (panelShowing) return
+        if (pillExpanded) {
+            collapseVerticalPill()
+            setPillExpanded(false)
+        }
         panelShowing = true
         panelDismissing.value = false
         setPanelFocusable(false)
@@ -506,6 +534,12 @@ class GameSidebar(
         if (pillExpanded == expanded) return
         pillExpanded = expanded
         pillExpandedState.value = expanded
+        val childSize = if (expanded) {
+            ViewGroup.LayoutParams.MATCH_PARENT
+        } else {
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        }
+        gameBarComposeView.layoutParams = FrameLayout.LayoutParams(childSize, childSize)
         if (expanded) {
             barTopState.intValue = gameBarLayoutParam.y
             gameBarLayoutParam.width = WindowManager.LayoutParams.MATCH_PARENT

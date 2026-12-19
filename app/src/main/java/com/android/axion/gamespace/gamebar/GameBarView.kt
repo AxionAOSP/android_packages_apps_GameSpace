@@ -18,12 +18,16 @@
 
 package com.android.axion.gamespace.gamebar
 
+import android.view.HapticFeedbackConstants
 import kotlin.math.abs
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,13 +43,10 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,11 +54,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.android.compose.animation.scene.SceneTransitionLayout
@@ -70,8 +73,18 @@ private const val PILL_BUTTON_SIZE_DP = 40
 private const val NOTCH_WIDTH_DP = 14
 private const val NOTCH_HEIGHT_DP = 36
 private const val NOTCH_CHEVRON_SIZE_DP = 10
-private const val NOTCH_TOUCH_WIDTH_DP = 28
-private const val DRAG_THRESHOLD_DP = 12
+private const val NOTCH_TOUCH_WIDTH_DP = 32
+private const val NOTCH_TOUCH_HEIGHT_DP = 56
+private const val FPS_TOUCH_SIZE_DP = 36
+private const val SWIPE_OPEN_THRESHOLD_DP = 20
+private const val HOLD_DRAG_TIMEOUT_MS = 280L
+
+private enum class EdgeGestureOutcome {
+    TAPPED,
+    SWIPED,
+    MOVING,
+    CANCELLED,
+}
 
 @Composable
 fun GameBarView(
@@ -91,9 +104,9 @@ fun GameBarView(
     onExpanded: () -> Unit,
     onCollapsed: () -> Unit,
     collapseRequestKey: Int,
-    onDragStart: () -> Pair<Int, Int>,
-    onDragUpdate: (Int, Int) -> Unit,
-    onDragEnd: (Int, Int) -> Unit,
+    onDragStart: () -> Unit,
+    onDragMove: () -> Unit,
+    onDragEnd: () -> Unit,
 ) {
     val state = rememberMutableSceneTransitionLayoutState(
         initialScene = GameBarScenes.Pill,
@@ -118,54 +131,114 @@ fun GameBarView(
         }
     }
 
-    var startWindowX by remember { mutableIntStateOf(0) }
-    var startWindowY by remember { mutableIntStateOf(0) }
-    var accDragX by remember { mutableFloatStateOf(0f) }
-    var accDragY by remember { mutableFloatStateOf(0f) }
-    var repositioning by remember { mutableStateOf(false) }
+    val hostView = LocalView.current
+    var isHoldingDrag by remember { mutableStateOf(false) }
+    val dragScale by animateFloatAsState(
+        targetValue = if (isHoldingDrag) 1.14f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "dragScale",
+    )
 
-    val pointerModifier = Modifier
-        .pointerInput(dockedOnLeft) {
-            val dragThresholdPx = DRAG_THRESHOLD_DP.dp.toPx()
-            detectDragGestures(
-                onDragStart = { _ ->
-                    val pos = onDragStart()
-                    startWindowX = pos.first
-                    startWindowY = pos.second
-                    accDragX = 0f
-                    accDragY = 0f
-                    repositioning = false
-                },
-                onDrag = { change, dragAmount ->
-                    change.consume()
-                    accDragX += dragAmount.x
-                    accDragY += dragAmount.y
-                    if (!repositioning &&
-                        (abs(accDragY) > dragThresholdPx || abs(accDragX) > dragThresholdPx)
-                    ) {
-                        repositioning = true
+    val onTapAction = {
+        state.setTargetScene(GameBarScenes.VerticalPill, scope)
+        onExpanded()
+    }
+
+    val edgeGestureModifier = Modifier
+        .pointerInput(dockedOnLeft, onShowPanel) {
+            val swipeThresholdPx = SWIPE_OPEN_THRESHOLD_DP.dp.toPx()
+            val touchSlop = viewConfiguration.touchSlop
+
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val downPos = down.position
+                var latestPos = downPos
+
+                val preHold = withTimeoutOrNull(HOLD_DRAG_TIMEOUT_MS) {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                            ?: return@withTimeoutOrNull EdgeGestureOutcome.CANCELLED
+                        if (!change.pressed) {
+                            change.consume()
+                            return@withTimeoutOrNull EdgeGestureOutcome.TAPPED
+                        }
+                        latestPos = change.position
+                        val dx = latestPos.x - downPos.x
+                        val dy = latestPos.y - downPos.y
+                        val inwardDx = if (dockedOnLeft) dx else -dx
+                        if (inwardDx >= swipeThresholdPx && abs(dx) > abs(dy)) {
+                            change.consume()
+                            return@withTimeoutOrNull EdgeGestureOutcome.SWIPED
+                        }
+                        if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
+                            return@withTimeoutOrNull EdgeGestureOutcome.MOVING
+                        }
                     }
-                    if (repositioning) {
-                        onDragUpdate(
-                            startWindowX + accDragX.toInt(),
-                            startWindowY + accDragY.toInt(),
-                        )
+                    @Suppress("UNREACHABLE_CODE")
+                    EdgeGestureOutcome.CANCELLED
+                }
+
+                when (preHold) {
+                    EdgeGestureOutcome.TAPPED -> {
+                        onTapAction()
                     }
-                },
-                onDragEnd = {
-                    if (repositioning) {
-                        onDragEnd(
-                            startWindowX + accDragX.toInt(),
-                            startWindowY + accDragY.toInt(),
-                        )
-                    } else {
-                        onDragEnd(startWindowX, startWindowY)
+                    EdgeGestureOutcome.SWIPED -> {
+                        hostView.performHapticFeedback(HapticFeedbackConstants.GESTURE_START)
+                        onShowPanel()
+                        do {
+                            val event = awaitPointerEvent()
+                            event.changes.forEach { it.consume() }
+                        } while (event.changes.any { it.pressed })
                     }
-                },
-                onDragCancel = {
-                    onDragEnd(startWindowX, startWindowY)
-                },
-            )
+                    EdgeGestureOutcome.MOVING -> {
+                        var opened = false
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                break
+                            }
+                            val dx = change.position.x - downPos.x
+                            val dy = change.position.y - downPos.y
+                            val inwardDx = if (dockedOnLeft) dx else -dx
+                            change.consume()
+                            if (!opened && inwardDx >= swipeThresholdPx && abs(dx) > abs(dy)) {
+                                opened = true
+                                hostView.performHapticFeedback(HapticFeedbackConstants.GESTURE_START)
+                                onShowPanel()
+                            }
+                        }
+                        if (!opened) {
+                                    }
+                    }
+                    EdgeGestureOutcome.CANCELLED -> onTouchActivity()
+                    null -> {
+                        isHoldingDrag = true
+                        hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        onDragStart()
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    change.consume()
+                                    break
+                                }
+                                change.consume()
+                                onDragMove()
+                            }
+                        } finally {
+                            isHoldingDrag = false
+                            onDragEnd()
+                        }
+                    }
+                }
+            }
         }
 
     val density = LocalDensity.current
@@ -181,12 +254,9 @@ fun GameBarView(
                     dockedOnLeft = dockedOnLeft,
                     showFps = showFps,
                     fpsText = fpsText,
-                    idleAlpha = animatedPillAlpha,
-                    pointerModifier = pointerModifier,
-                    onTap = {
-                        state.setTargetScene(GameBarScenes.VerticalPill, scope)
-                        onExpanded()
-                    },
+                    idleAlpha = if (isHoldingDrag) 1f else animatedPillAlpha,
+                    dragScale = dragScale,
+                    gestureModifier = edgeGestureModifier,
                     modifier = Modifier.element(GameBarElements.PillContent),
                 )
             }
@@ -242,27 +312,36 @@ private fun PillTab(
     showFps: Boolean,
     fpsText: String,
     idleAlpha: Float,
-    pointerModifier: Modifier,
-    onTap: () -> Unit,
+    dragScale: Float,
+    gestureModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
     if (showFps) {
         Box(
             modifier = modifier
-                .size(FPS_CIRCLE_SIZE_DP.dp)
-                .alpha(idleAlpha)
-                .then(pointerModifier)
-                .pointerInput(onTap) { detectTapGestures(onTap = { onTap() }) }
-                .border(0.5.dp, Color.White.copy(alpha = 0.4f), CircleShape)
-                .clip(CircleShape)
-                .background(Color(0xCC1A1A1A)),
-            contentAlignment = Alignment.Center,
+                .size(FPS_TOUCH_SIZE_DP.dp)
+                .then(gestureModifier),
+            contentAlignment = if (dockedOnLeft) Alignment.CenterStart else Alignment.CenterEnd,
         ) {
-            Text(
-                text = fpsText,
-                color = Color.White,
-                style = MaterialTheme.typography.labelSmall,
-            )
+            Box(
+                modifier = Modifier
+                    .size(FPS_CIRCLE_SIZE_DP.dp)
+                    .graphicsLayer {
+                        scaleX = dragScale
+                        scaleY = dragScale
+                    }
+                    .alpha(idleAlpha)
+                    .border(0.5.dp, Color.White.copy(alpha = 0.4f), CircleShape)
+                    .clip(CircleShape)
+                    .background(Color(0xCC1A1A1A)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = fpsText,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
         }
     } else {
         val notchShape = if (dockedOnLeft) {
@@ -273,15 +352,18 @@ private fun PillTab(
         Box(
             modifier = modifier
                 .width(NOTCH_TOUCH_WIDTH_DP.dp)
-                .height(NOTCH_HEIGHT_DP.dp)
-                .then(pointerModifier)
-                .pointerInput(onTap) { detectTapGestures(onTap = { onTap() }) },
+                .height(NOTCH_TOUCH_HEIGHT_DP.dp)
+                .then(gestureModifier),
             contentAlignment = if (dockedOnLeft) Alignment.CenterStart else Alignment.CenterEnd,
         ) {
             Box(
                 modifier = Modifier
                     .width(NOTCH_WIDTH_DP.dp)
                     .height(NOTCH_HEIGHT_DP.dp)
+                    .graphicsLayer {
+                        scaleX = dragScale
+                        scaleY = dragScale
+                    }
                     .alpha(idleAlpha)
                     .border(0.5.dp, Color.White.copy(alpha = 0.35f), notchShape)
                     .clip(notchShape)
