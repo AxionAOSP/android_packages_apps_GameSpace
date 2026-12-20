@@ -196,6 +196,16 @@
     <string name="tile_smart_pixels">Smart Pixels</string>
     <string name="tile_screen_record">螢幕錄影</string>
     <string name="tile_screenshot">螢幕截圖</string>
+    <string name="tile_bypass_charge">Bypass Charge</string>
+    <string name="tile_gesture_lock">Gesture Lock</string>
+    <string name="tile_ringer_ring">铃声</string>
+    <string name="tile_ringer_vibrate">震動</string>
+    <string name="tile_ringer_silent">靜音</string>
+    <string name="tile_reset">重設</string>
+    <string name="tile_category_gaming">遊戲</string>
+    <string name="tile_category_external">Apps &amp; Device</string>
+    <string name="tile_category_display_audio">Display &amp; Audio</string>
+    <string name="tile_category_system">Connectivity &amp; System</string>
     <!-- Icon Idle Transparency -->
     <string name="icon_idle_alpha_title">圖示閒置透明度</string>
     <!-- Auto DND -->
