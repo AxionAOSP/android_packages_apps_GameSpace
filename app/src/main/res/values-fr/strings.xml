@@ -64,7 +64,7 @@
         <item>Performance</item>
         <item>Batterie</item>
     </string-array>
-    <string name="per_app_angle_title">Graphics driver</string>
+    <string name="per_app_angle_title">Pilote graphique</string>
     <string name="per_app_unregister">Retirer %1$s de la librairie</string>
     <string name="adb_disabled_summary">Temporairement désactiver le débogage ADB par USB pendant le jeu</string>
     <string name="adb_disabled_title">Désactiver le débogage USB</string>
@@ -111,7 +111,7 @@
     <string name="close_menu">Fermer le menu</string>
     <string name="notifications">Notifications</string>
     <string name="display_gestures">Affichage &amp; gestes</string>
-    <string name="crosshair_settings_title">Custom Crosshair</string>
+    <string name="crosshair_settings_title">Réticule personnalisé</string>
     <string name="crosshair_settings_summary">Show centered custom aiming reticle overlays on screen</string>
     <string name="no_games_added">Pas encore de jeux ajoutés</string>
     <string name="ok">OK</string>
@@ -140,23 +140,23 @@
     <string name="selected_tiles">Tuiles sélectionnées</string>
     <string name="available_tiles">Tuiles disponibles</string>
     <string name="drag_tiles_here">Drag tiles here</string>
-    <string name="all_tiles_added">All tiles added</string>
+    <string name="all_tiles_added">Toutes les tuiles ajoutées</string>
     <string name="fps_stats">min %1$d | moy %2$d | max %3$d</string>
     <string name="add">Ajouter</string>
-    <string name="view_details">View Details</string>
-    <string name="launch_game">Launch Game</string>
+    <string name="view_details">Afficher les détails</string>
+    <string name="launch_game">Lancer le jeu</string>
     <string name="remove_game">Effacer Jeu</string>
-    <string name="empty_library">No games in your library</string>
-    <string name="add_first_game">Add Your First Game</string>
-    <string name="per_app_settings">Game Settings</string>
+    <string name="empty_library">Aucun jeu dans votre bibliothèque</string>
+    <string name="add_first_game">Ajoutez votre premier jeu</string>
+    <string name="per_app_settings">Paramètres du jeu</string>
     <string name="search_apps">Search apps\u2026</string>
     <string name="about_github">GitHub</string>
-    <string name="about_translate">Translate</string>
-    <string name="about_donate">Donate</string>
+    <string name="about_translate">Traduire</string>
+    <string name="about_donate">Faire un don</string>
     <!-- Tile Labels -->
     <string name="tile_danmaku">Danmaku</string>
     <string name="tile_stay_awake">Rester allumé</string>
-    <string name="tile_crosshair">Crosshair</string>
+    <string name="tile_crosshair">Réticule</string>
     <string name="tile_wifi">Wi-Fi</string>
     <string name="tile_dnd">NPD</string>
     <string name="tile_fps_info">Informations IPS</string>
@@ -170,7 +170,7 @@
     <string name="tile_flashlight">Lampe torche</string>
     <string name="tile_dark_mode">Mode Sombre</string>
     <string name="tile_location">Location</string>
-    <string name="tile_battery_saver">Battery Saver</string>
+    <string name="tile_battery_saver">Économie d\'énergie</string>
     <string name="tile_hotspot">Partage de connexion</string>
     <string name="tile_nfc">NFC</string>
     <string name="tile_night_light">Night Light</string>
@@ -185,11 +185,11 @@
     <string name="tile_camera_privacy">Appareil photo</string>
     <string name="tile_mic_privacy">Microphone</string>
     <string name="tile_work_profile">Work Profile</string>
-    <string name="tile_usb_tether">USB Tethering</string>
-    <string name="tile_dream">Screen Saver</string>
+    <string name="tile_usb_tether">Partage de connexion par USB</string>
+    <string name="tile_dream">Économiseur d\'écran</string>
     <string name="tile_reading_mode">Mode Lecture</string>
     <string name="tile_power_share">Power Share</string>
-    <string name="tile_caffeine">Caffeine</string>
+    <string name="tile_caffeine">Caféine</string>
     <string name="tile_vpn">VPN</string>
     <string name="tile_cast">Diffuser</string>
     <string name="tile_profiles">Profiles</string>
@@ -209,7 +209,7 @@
     <!-- Icon Idle Transparency -->
     <string name="icon_idle_alpha_title">Icon idle transparency</string>
     <!-- Auto DND -->
-    <string name="auto_dnd_title">Auto Do Not Disturb</string>
+    <string name="auto_dnd_title">Auto Ne pas déranger</string>
     <string name="auto_dnd_summary">Automatically enable DND while in-game and restore when done</string>
     <!-- Controller Mapper -->
     <string name="mapper_press_button">Press a button on your controller or keyboard\u2026</string>
