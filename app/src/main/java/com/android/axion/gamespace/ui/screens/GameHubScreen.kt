@@ -21,7 +21,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.net.Uri
-import android.text.format.DateFormat
+import com.android.axion.gamespace.gamebar.rememberCurrentTime
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -113,7 +113,6 @@ import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.util.Date
 
 private const val PANEL_LIBRARY = 0
 private const val PANEL_SETTINGS = 1
@@ -226,17 +225,7 @@ fun GameHubScreen(
 private fun HubTopBar(
     onSettings: () -> Unit,
 ) {
-    val context = LocalContext.current
-    var timeText by remember { mutableStateOf("") }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            val format = DateFormat.getTimeFormat(context)
-            timeText = format.format(Date())
-            val now = System.currentTimeMillis()
-            delay(60_000L - (now % 60_000L))
-        }
-    }
+    val timeText = rememberCurrentTime()
 
     Row(
         modifier = Modifier

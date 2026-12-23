@@ -24,10 +24,14 @@ import android.content.res.Configuration
 import android.graphics.Point
 import android.graphics.Rect
 import android.graphics.drawable.*
+import android.database.ContentObserver
 import android.net.Uri
 import android.os.BatteryManager
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.format.DateFormat
 import android.view.WindowManager
 import android.widget.Toast
 import com.android.settingslib.display.BrightnessUtils.*
@@ -92,9 +96,6 @@ import com.android.axion.gamespace.utils.GameModeUtils
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlin.math.*
-import java.text.SimpleDateFormat
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 
@@ -271,6 +272,18 @@ fun GamePanelContent(
     }
 
     val scrollState = rememberScrollState()
+    val crosshairTile = tileRepository.allAvailableTiles.find { it.id == "crosshair" }
+    val crosshairEnabled = crosshairTile?.observeEnabled()?.value ?: appSettings.crosshairEnabled
+    var prevCrosshairEnabled by remember { mutableStateOf(crosshairEnabled) }
+
+    LaunchedEffect(crosshairEnabled) {
+        val newlyEnabled = !prevCrosshairEnabled && crosshairEnabled
+        prevCrosshairEnabled = crosshairEnabled
+        if (newlyEnabled && !isEditing && !isEditingApps) {
+            withFrameNanos { }
+            scrollState.animateScrollTo(scrollState.maxValue)
+        }
+    }
 
     val resolvedMaxHeight = if (maxHeight != Dp.Unspecified) maxHeight else {
         (LocalConfiguration.current.screenHeightDp - 64).dp
@@ -333,15 +346,6 @@ fun GamePanelContent(
                 },
                 modifier = Modifier.fillMaxWidth()
             )
-
-            val crosshairTile = tileRepository.allAvailableTiles.find { it.id == "crosshair" }
-            val crosshairEnabled = crosshairTile?.observeEnabled()?.value ?: appSettings.crosshairEnabled
-
-            LaunchedEffect(crosshairEnabled) {
-                if (crosshairEnabled) {
-                    scrollState.animateScrollTo(scrollState.maxValue)
-                }
-            }
 
             if (crosshairEnabled) {
                 CrosshairSettingsCard(appSettings = appSettings)
@@ -1759,31 +1763,48 @@ private fun QuickStartAppsEditPanel(
 
 @Composable
 fun rememberCurrentTime(): String {
-    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
-    val timeState = remember { mutableStateOf(timeFormat.format(Date())) }
+    val context = LocalContext.current
+    var currentTime by remember(context) {
+        mutableStateOf(DateFormat.getTimeFormat(context).format(Date()))
+    }
 
-    DisposableEffect(Unit) {
-        val job = Job()
-        val scope = CoroutineScope(Dispatchers.Main.immediate + job)
-
-        scope.launch {
-            while (isActive) {
-                val now = Date()
-                val newTime = timeFormat.format(now)
-                if (newTime != timeState.value) {
-                    timeState.value = newTime
-                }
-                val millisUntilNextMinute = 60000L - (now.time % 60000L)
-                delay(millisUntilNextMinute)
-            }
+    DisposableEffect(context) {
+        fun updateTime() {
+            currentTime = DateFormat.getTimeFormat(context).format(Date())
         }
 
+        updateTime()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                updateTime()
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_TICK)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_LOCALE_CHANGED)
+        }
+        context.registerReceiver(receiver, filter)
+
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                updateTime()
+            }
+        }
+        context.contentResolver.registerContentObserver(
+            Settings.System.getUriFor(Settings.System.TIME_12_24),
+            false,
+            observer,
+        )
+
         onDispose {
-            job.cancel()
+            runCatching { context.unregisterReceiver(receiver) }
+            runCatching { context.contentResolver.unregisterContentObserver(observer) }
         }
     }
 
-    return timeState.value
+    return currentTime
 }
 
 private val drawablePainterCache = LruCache<Int, Painter>(100)
