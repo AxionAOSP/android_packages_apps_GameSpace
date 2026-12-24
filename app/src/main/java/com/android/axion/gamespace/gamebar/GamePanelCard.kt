@@ -331,21 +331,23 @@ fun GamePanelContent(
                 )
             }
 
-            PanelContent(
-                interactor = interactor,
-                tileRepository = tileRepository,
-                currentMode = selectedMode,
-                onEditClick = { isEditing = true },
-                onTriggerTile = { tile ->
-                    if (tile.dismissPanelOnTrigger) {
-                        onDismissPanel()
-                        tileRepository.triggerAfterDismiss(tile)
-                    } else {
-                        tile.toggle()
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
+            if (tileRepository.isBrightnessVisible.value || tileRepository.tiles.isNotEmpty()) {
+                PanelContent(
+                    interactor = interactor,
+                    tileRepository = tileRepository,
+                    currentMode = selectedMode,
+                    onEditClick = { isEditing = true },
+                    onTriggerTile = { tile ->
+                        if (tile.dismissPanelOnTrigger) {
+                            onDismissPanel()
+                            tileRepository.triggerAfterDismiss(tile)
+                        } else {
+                            tile.toggle()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
             if (crosshairEnabled) {
                 CrosshairSettingsCard(appSettings = appSettings)
@@ -392,9 +394,14 @@ fun PanelContent(
         }
 
         if (pages.isNotEmpty()) {
+            val isSingleRowGrid = tiles.size <= 4
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(
+                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
+                    ),
                 key = { pageIndex -> "page_$pageIndex" }
             ) { pageIndex ->
                 val pageTiles = pages.getOrNull(pageIndex).orEmpty()
@@ -402,7 +409,13 @@ fun PanelContent(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(168.dp)
+                        .then(
+                            if (isSingleRowGrid) {
+                                Modifier.wrapContentHeight()
+                            } else {
+                                Modifier.height(168.dp)
+                            }
+                        )
                         .padding(horizontal = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top)
                 ) {
@@ -420,8 +433,10 @@ fun PanelContent(
                                     )
                                 }
                             }
-                            repeat(4 - rowTiles.size) {
-                                Spacer(modifier = Modifier.weight(1f))
+                            if (!isSingleRowGrid) {
+                                repeat(4 - rowTiles.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
                             }
                         }
                     }
@@ -1472,9 +1487,12 @@ fun QuickStartAppSidebar(
 ) {
     val scrollState = rememberScrollState()
     val hasApps = apps.isNotEmpty()
-    val useMatchedHeight = hasApps && targetHeight != Dp.Unspecified && targetHeight > 56.dp
-    val heightModifier = if (useMatchedHeight) {
-        Modifier.height(targetHeight)
+    val hasMaxHeightCap = hasApps && targetHeight != Dp.Unspecified && targetHeight > 56.dp
+    val maxSidebarHeight = if (hasMaxHeightCap) targetHeight.coerceAtLeast(124.dp) else Dp.Unspecified
+    val heightModifier = if (hasMaxHeightCap) {
+        Modifier
+            .heightIn(max = maxSidebarHeight)
+            .wrapContentHeight()
     } else {
         Modifier.wrapContentHeight()
     }
@@ -1497,7 +1515,7 @@ fun QuickStartAppSidebar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (useMatchedHeight) Modifier.fillMaxHeight() else Modifier)
+                .wrapContentHeight()
                 .padding(vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -1506,9 +1524,9 @@ fun QuickStartAppSidebar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(
-                            if (useMatchedHeight) {
+                            if (hasMaxHeightCap) {
                                 Modifier
-                                    .weight(1f)
+                                    .weight(1f, fill = false)
                                     .verticalScroll(scrollState)
                             } else {
                                 Modifier
