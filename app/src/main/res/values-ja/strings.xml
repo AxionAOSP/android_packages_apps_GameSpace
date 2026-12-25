@@ -196,16 +196,16 @@
     <string name="tile_smart_pixels">スマートピクセル</string>
     <string name="tile_screen_record">画面録画</string>
     <string name="tile_screenshot">スクリーンショット</string>
-    <string name="tile_bypass_charge">Bypass Charge</string>
-    <string name="tile_gesture_lock">Gesture Lock</string>
+    <string name="tile_bypass_charge">バイパス充電</string>
+    <string name="tile_gesture_lock">ジェスチャーロック</string>
     <string name="tile_ringer_ring">着信</string>
     <string name="tile_ringer_vibrate">バイブレーション</string>
     <string name="tile_ringer_silent">サイレント</string>
     <string name="tile_reset">リセット</string>
     <string name="tile_category_gaming">ゲーミング</string>
-    <string name="tile_category_external">Apps &amp; Device</string>
-    <string name="tile_category_display_audio">Display &amp; Audio</string>
-    <string name="tile_category_system">Connectivity &amp; System</string>
+    <string name="tile_category_external">アプリ &amp; デバイス</string>
+    <string name="tile_category_display_audio">&amp; オーディオを表示</string>
+    <string name="tile_category_system">接続 &amp; システム</string>
     <!-- Icon Idle Transparency -->
     <string name="icon_idle_alpha_title">アイコンのアイドル時の透明度</string>
     <!-- Auto DND -->
