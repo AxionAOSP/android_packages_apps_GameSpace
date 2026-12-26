@@ -196,16 +196,16 @@
     <string name="tile_smart_pixels">Розумні пікселі</string>
     <string name="tile_screen_record">Запис екрану</string>
     <string name="tile_screenshot">Скріншот</string>
-    <string name="tile_bypass_charge">Bypass Charge</string>
-    <string name="tile_gesture_lock">Gesture Lock</string>
+    <string name="tile_bypass_charge">Живлення в обхід батареї</string>
+    <string name="tile_gesture_lock">Блокування жестом</string>
     <string name="tile_ringer_ring">Дзвінок</string>
     <string name="tile_ringer_vibrate">Вібросигнал</string>
     <string name="tile_ringer_silent">Режим тиші</string>
     <string name="tile_reset">Скинути</string>
     <string name="tile_category_gaming">Ігри</string>
-    <string name="tile_category_external">Apps &amp; Device</string>
-    <string name="tile_category_display_audio">Display &amp; Audio</string>
-    <string name="tile_category_system">Connectivity &amp; System</string>
+    <string name="tile_category_external">Застосунки та пристрої</string>
+    <string name="tile_category_display_audio">Екран і звук</string>
+    <string name="tile_category_system">З’єднання та система</string>
     <!-- Icon Idle Transparency -->
     <string name="icon_idle_alpha_title">Прозорість неактивних значків</string>
     <!-- Auto DND -->
